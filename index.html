@@ -496,6 +496,78 @@ body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-s
   .time-calc-grid{grid-template-columns:1fr;}
 }
 
+
+
+/* ── TALABAT LIGHT THEME ── */
+[data-light]{
+  color-scheme:light;
+  --orange:#FF5A00; --orange2:#E94F00; --orange-bg:#FFF0E8; --orange-mid:#FFD1B7;
+  --bg:#F6F5F2; --surface:#FFFFFF; --surface2:#F1EFEC;
+  --border:#E5E1DC; --border2:#D4CCC5;
+  --text:#211A16; --text2:#62574F; --text3:#897E76;
+  --red:#D9433B; --green:#287A3D; --blue:#1769AA; --purple:#7040A0; --amber:#B96A00;
+  --offline-badge:#FFFFFF;
+}
+[data-light] body{background:var(--bg);color:var(--text);}
+[data-light] .topbar{background:#FFFFFF;border-bottom-color:var(--orange);box-shadow:0 8px 24px rgba(52,32,18,.09);}
+[data-light] .team-info{border-left-color:#E4DDD6;}
+[data-light] .team-name{color:#201914;}
+[data-light] .team-sub{color:#82766E;}
+[data-light] .top-btn{background:#FFFFFF;border-color:#E2DBD4;color:#30251F;}
+[data-light] .top-btn:hover{background:#FFF4ED;border-color:var(--orange);color:#261A14;box-shadow:0 0 0 2px rgba(255,90,0,.1);}
+[data-light] #notifyIcon::after{box-shadow:0 0 0 2px #fff;}
+[data-light] .layout{background:var(--bg);}
+[data-light] .sidebar{background:#FFFFFF;border-color:var(--border);}
+[data-light] .main{background:var(--bg);}
+[data-light] .s-section{border-color:#ECE7E2;}
+[data-light] .s-title,[data-light] .flabel{color:#80746B;}
+[data-light] .stats-bar,[data-light] .search-bar,[data-light] .cat-tabs{background:#FFFFFF;border-color:#E8E3DE;}
+[data-light] .stat-pill{background:#FFFFFF;border-color:#E0D9D2;color:#62574F;}
+[data-light] .stat-num{color:#211A16;}
+[data-light] .stat-num.o{color:var(--orange);}
+[data-light] .search-inp{background:#FFFFFF;border-color:#DED8D1;color:#211A16;box-shadow:0 2px 7px rgba(55,35,20,.035);}
+[data-light] .sort-btn{background:#FFFFFF;border-color:#DED8D1;color:#5F554E;}
+[data-light] .sort-btn:hover:not(.active){background:#FFF7F2;border-color:#F1B18E;}
+[data-light] .sort-btn.active{background:var(--orange);border-color:var(--orange);color:#FFFFFF;}
+[data-light] .cat-tab{color:#6D625A;}
+[data-light] .cat-tab:hover{color:#211A16;}
+[data-light] .cat-tab.active{color:var(--orange);border-bottom-color:var(--orange);}
+[data-light] .tab-cnt{background:#F0EEEB;color:#7B7068;}
+[data-light] .cat-tab.active .tab-cnt{background:#FFF0E8;color:#C94700;}
+[data-light] .feed{background:#F6F5F2;}
+[data-light] .card{background:#FFFFFF;border-color:#E7E1DB;box-shadow:0 7px 21px rgba(50,32,18,.055);}
+[data-light] .card:hover{border-color:#FFC09B;box-shadow:0 10px 26px rgba(50,32,18,.09),0 0 0 1px rgba(255,90,0,.05);}
+[data-light] .badge{background:#FFF0E8!important;color:#873200!important;border:1px solid #FFD5BF!important;}
+[data-light] .card-body{background:#FFFFFF;}
+[data-light] .card-txt{color:#211A16;}
+[data-light] .card-img{background:#F5F2EF;border-color:#E6E0DA;}
+[data-light] .card-ft{background:#F8F6F3;border-color:#EBE6E0;}
+[data-light] .card-meta{color:#81766F;}
+[data-light] .card-author{color:#554A43;}
+[data-light] .card-act{color:#80756D;}
+[data-light] .card-act:hover{background:#F4F0EC;border-color:#E2DBD4;color:#2B211B;}
+[data-light] .card-act.del:hover{background:#FFF0EF;border-color:#F2C4C0;color:var(--red);}
+[data-light] .edit-panel{background:#F6F3F0;border-color:#E8E1DB;}
+[data-light] .edit-panel textarea{background:#FFFFFF;color:#211A16;}
+[data-light] .drop-zone,[data-light] .edit-drop{background:#FBFAF8;border-color:#D8D0C8;color:#81766F;}
+[data-light] .rich-toolbar button,[data-light] .rich-toolbar select{background:#FFFFFF;border-color:#DCD5CE;color:#332923;}
+[data-light] .link-group-title{background:#FAF9F7;border-color:#E7E1DB;}
+[data-light] .link-row:hover{background:#F7F4F0;}
+[data-light] .link-act:hover,[data-light] .cat-tool:hover{background:#EEEAE5;color:#2B211B;}
+[data-light] .time-calc-card{background:#FFFFFF;border-color:#E3DCD5;}
+[data-light] .time-calc-input{background:#FFFFFF;border-color:#DCD5CE;color:#211A16;}
+[data-light] .time-calc-result{background:#FFF3EC;border-color:#FFD1B7;}
+[data-light] #exportMenu{background:#FFFFFF!important;border-color:#E5DFD9!important;box-shadow:0 18px 46px rgba(50,32,18,.14)!important;}
+[data-light] #exportMenu button{color:#211A16!important;}
+[data-light] #exportMenu button:hover{background:#FFF2EA!important;}
+[data-light] #exportMenu>div{background:#E9E3DD!important;}
+[data-light] .toast{background:#FFFFFF;color:#211A16;border-color:#E6DED7;box-shadow:0 10px 30px rgba(50,32,18,.15);}
+[data-light] .empty{color:#897E76;}
+[data-light] ::-webkit-scrollbar-thumb{background:#D2CBC4;}
+[data-light] ::-webkit-scrollbar-thumb:hover{background:#BEB5AC;}
+[data-light] ::selection{background:rgba(255,90,0,.22);color:#211A16;}
+[data-light] #savingBadge{color:#211A16;}
+
 </style>
 </head>
 <body>
@@ -509,6 +581,10 @@ body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-s
     </div>
   </div>
   <div class="topbar-btns">
+    <button class="top-btn" onclick="toggleTheme()" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme">
+      <svg class="top-icon" id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg>
+      <span id="themeLabel">Light</span>
+    </button>
     <button class="top-btn" onclick="doRefresh()">
       <svg class="top-icon refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8.1 8.1 0 0 0-14.8-3L3 11"/><path d="M3 4v7h7"/><path d="M4 13a8.1 8.1 0 0 0 14.8 3L21 13"/><path d="M21 20v-7h-7"/></svg>
       Refresh
@@ -911,9 +987,10 @@ function refreshSyncBadge(){
   }else if(offlineDirty){text='Saved locally · waiting to sync';visible=true;}
   else if(isSaving){text='Syncing shared board…';visible=true;}
   el.textContent=text||'Saved';
-  el.style.background=visible?'#222222':'var(--orange)';
+  const light=document.documentElement.hasAttribute('data-light');
+  el.style.background=visible?(light?'#FFFFFF':'#222222'):'var(--orange)';
   el.style.border=visible?'1px solid var(--orange)':'none';
-  el.style.color='#fff';
+  el.style.color=visible&&light?'var(--text)':'#fff';
   el.style.opacity=visible?'.98':'0';
 }
 function renderLoadedBoard(){
@@ -1065,23 +1142,51 @@ function save(){
   clearTimeout(saveTimer);
   if(navigator.onLine)saveTimer=setTimeout(saveData,800);
 }
-function showSaving(on){
-  const el=document.getElementById('savingBadge');
-  if(!el)return;
-  if(on){el.textContent='Syncing shared board…';el.style.opacity='1';el.style.background='var(--orange)';el.style.border='none';}
-  else refreshSyncBadge();
-}
 
 function showLoader(on) {
   document.getElementById('loader').style.display = on ? 'flex' : 'none';
 }
 function showSaving(on) {
-  const el = document.getElementById('savingBadge');
-  if (el) el.style.opacity = on ? '1' : '0';
+  const el=document.getElementById('savingBadge');
+  if(!el)return;
+  if(on){el.textContent='Syncing shared board…';el.style.opacity='1';el.style.background='var(--orange)';el.style.border='none';el.style.color='#fff';}
+  else refreshSyncBadge();
 }
 
 // ── INIT ──
+const THEME_STORAGE_KEY='sales-admins-board-theme';
+function applyTheme(theme,persist=true){
+  const light=theme==='light';
+  const root=document.documentElement;
+  if(light){root.removeAttribute('data-dark');root.setAttribute('data-light','');}
+  else{root.removeAttribute('data-light');root.setAttribute('data-dark','');}
+  const label=document.getElementById('themeLabel');
+  if(label)label.textContent=light?'Dark':'Light';
+  const button=document.getElementById('themeBtn');
+  if(button){
+    const action=light?'Switch to dark theme':'Switch to light theme';
+    button.title=action;button.setAttribute('aria-label',action);
+  }
+  const icon=document.getElementById('themeIcon');
+  if(icon)icon.innerHTML=light
+    ?'<path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"/><path d="M16 3v4M14 5h4"/>'
+    :'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>';
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.content=light?'#F6F5F2':'#101010';
+  if(persist){try{window.localStorage.setItem(THEME_STORAGE_KEY,light?'light':'dark');}catch(e){}}
+  refreshSyncBadge();
+}
+function initTheme(){
+  let theme='dark';
+  try{if(window.localStorage.getItem(THEME_STORAGE_KEY)==='light')theme='light';}catch(e){}
+  applyTheme(theme,false);
+}
+function toggleTheme(){
+  applyTheme(document.documentElement.hasAttribute('data-light')?'dark':'light',true);
+}
+
 function init(){
+  initTheme();
   if('Notification' in window){ notificationsReady=Notification.permission==='granted'; updateNotificationButton(); }
   registerOfflineAppShell();
   window.addEventListener('offline',()=>{
