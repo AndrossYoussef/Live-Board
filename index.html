@@ -568,6 +568,28 @@ body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-s
 [data-light] ::selection{background:rgba(255,90,0,.22);color:#211A16;}
 [data-light] #savingBadge{color:#211A16;}
 
+
+/* ── SYNC STATUS BANNER (persistent, replaces vanishing error toast) ── */
+#syncBanner{
+  position:fixed;top:58px;left:12px;right:12px;z-index:9996;
+  display:none;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  background:var(--surface);color:var(--text);
+  border:2px solid var(--orange);border-radius:10px;
+  box-shadow:0 12px 40px rgba(0,0,0,.28);padding:12px 16px;
+}
+#syncBannerTitle{font-size:13px;font-weight:700;color:var(--orange);margin-bottom:4px;}
+#syncBannerDetail{font-size:11.5px;color:var(--text2);line-height:1.55;word-break:break-word;}
+#syncBannerActions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+#syncBannerActions button,#syncBannerActions a{
+  font-family:inherit;font-size:11.5px;font-weight:600;
+  border-radius:7px;padding:7px 11px;cursor:pointer;text-decoration:none;
+  border:1px solid var(--border2);background:var(--surface2);color:var(--text);
+}
+#syncBannerActions button:hover,#syncBannerActions a:hover{opacity:.85;}
+#syncBannerActions .sb-primary{background:var(--orange);border-color:var(--orange);color:#fff;}
+#syncBannerActions .sb-close{padding:7px 10px;font-size:14px;line-height:1;}
+@media(max-width:640px){#syncBanner{top:54px;left:6px;right:6px;padding:10px 12px;}}
+
 </style>
 </head>
 <body>
@@ -628,6 +650,19 @@ body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-s
   </div>
 </header>
 
+<!-- Persistent sync / connection banner -->
+<div id="syncBanner" role="alert" aria-live="assertive">
+  <div style="min-width:220px;flex:1 1 320px;">
+    <div id="syncBannerTitle"></div>
+    <div id="syncBannerDetail"></div>
+  </div>
+  <div id="syncBannerActions">
+    <button class="sb-primary" onclick="retrySync()">Retry now</button>
+    <button onclick="copyDiagnostics()">Copy diagnostics</button>
+    <a id="syncTestLink" href="https://api.jsonbin.io/v3/b/6ac50213ffd5d1605352f484/latest" target="_blank" rel="noopener">Test connection</a>
+    <button class="sb-close" onclick="hideSyncBanner()" aria-label="Dismiss">×</button>
+  </div>
+</div>
 
 <!-- Loader -->
 <div id="loader" style="
@@ -859,6 +894,8 @@ const CLOUDINARY_CLOUD = 'ju7ccjac';
 const CLOUDINARY_PRESET = 'final_check_screenshots';
 // DATA_BIN is set below — DO NOT EDIT MANUALLY
 let   DATA_BIN = '6ac50213ffd5d1605352f484';
+const BOARD_VERSION = 'v3-2026-12-30';
+const VERSION_STORAGE_KEY = 'sales-admins-board-version';
 
 // ── STATE ──
 const DEF_CATS=[
@@ -887,6 +924,15 @@ let notificationsInitialized = false;
 let saveQueued = false;
 let pendingImageReads = 0;
 let imageReadWaiters = [];
+let lastSyncAt = null;
+let lastLoadError = null;
+let loadInFlight = false;
+let loadRetryTimer = null;
+let loadRetryDelay = 10000;
+let pollTimer = null;
+let initialLoadDone = false;
+const SAVE_TIMEOUT_MS = 20000;
+const LOAD_TIMEOUT_MS = 12000;
 
 // ── OFFLINE STORAGE / MERGE ──
 let lastRemoteSnapshot=null;
@@ -987,6 +1033,7 @@ function refreshSyncBadge(){
   }else if(offlineDirty){text='Saved locally · waiting to sync';visible=true;}
   else if(isSaving){text='Syncing shared board…';visible=true;}
   el.textContent=text||'Saved';
+  el.title=`Shared board · version ${BOARD_VERSION} · last successful sync: ${lastSyncLabel()}`;
   const light=document.documentElement.hasAttribute('data-light');
   el.style.background=visible?(light?'#FFFFFF':'#222222'):'var(--orange)';
   el.style.border=visible?'1px solid var(--orange)':'none';
@@ -1016,78 +1063,131 @@ function scheduleOfflineSyncRetry(){
 }
 
 // ── JSONBin shared API (shared sync requires internet; local cache keeps the app usable offline) ──
+async function fetchWithTimeout(url,opts={},ms=LOAD_TIMEOUT_MS){
+  const ctrl=new AbortController();
+  const t=setTimeout(()=>ctrl.abort(),ms);
+  try{return await fetch(url,{...opts,signal:ctrl.signal});}
+  catch(e){if(e&&e.name==='AbortError')throw new Error(`Request timed out after ${Math.round(ms/1000)}s`);throw e;}
+  finally{clearTimeout(t);}
+}
 async function fetchRemoteBoard(){
-  const res=await fetch(`${API}/b/${DATA_BIN}/latest`,{cache:'no-store'});
-  if(!res.ok)throw new Error(`Shared board request failed (${res.status})`);
-  const json=await res.json();
-  const d=json.record||{};
+  const url=`${API}/b/${DATA_BIN}/latest`;
+  const res=await fetchWithTimeout(url,{cache:'no-store'});
+  if(!res.ok){
+    let detail='';try{detail=(await res.text()).slice(0,180);}catch(_){}
+    throw new Error(`Shared board request failed (${res.status}${detail?' — '+detail:''})`);
+  }
+  let json;
+  try{json=await res.json();}catch(_){throw new Error('Shared board returned invalid JSON');}
+  if(!json||!json.record)throw new Error('Shared board returned no record');
+  const d=json.record;
   return normalizeBoardData({updates:d.updates||[],links:d.links||[],cats:d.cats||[]});
 }
-async function loadData(){
-  showLoader(true);
+// ── SYNC BANNER / DIAGNOSTICS ──
+function showSyncBanner(title,detail){
+  const b=document.getElementById('syncBanner');if(!b)return;
+  document.getElementById('syncBannerTitle').textContent=title;
+  document.getElementById('syncBannerDetail').textContent=detail||'';
+  b.style.display='flex';
+}
+function hideSyncBanner(){const b=document.getElementById('syncBanner');if(b)b.style.display='none';}
+function lastSyncLabel(){return lastSyncAt?new Date(lastSyncAt).toLocaleString():'never on this device';}
+function showLoadFailureBanner(cached,err){
+  const msg=String(err&&err.message||err||'Unknown error');
+  const detail=`${msg} · Last successful sync: ${lastSyncLabel()} · ${cached
+    ? 'Showing this device’s saved copy; newer updates may be missing.'
+    : 'No saved copy on this device, so the board is empty.'} If you are on a VPN, office network or use an ad-blocker, allow api.jsonbin.io and click Retry now.`;
+  showSyncBanner(cached?'⚠ Could not reach the shared board — showing a saved copy':'⚠ Could not load the shared board — no saved copy on this device',detail);
+}
+function showSaveFailureBanner(err){
+  const msg=String(err&&err.message||err||'Unknown error');
+  showSyncBanner('⚠ Saved on this device — could not sync with the team',
+    `${msg} · Your changes are kept locally and will retry automatically. Others cannot see them until sync succeeds. Last successful sync: ${lastSyncLabel()}`);
+}
+function scheduleLoadRetry(){
+  clearTimeout(loadRetryTimer);
+  loadRetryDelay=Math.min(loadRetryDelay*2,60000);
+  loadRetryTimer=setTimeout(()=>{
+    if(navigator.onLine&&!isSaving&&!offlineDirty)loadData({silent:true});
+  },loadRetryDelay);
+}
+async function loadData(opts){ opts=opts||{};
+  if(loadInFlight)return false;
+  loadInFlight=true;
   const cached=readOfflineBoard();
-  if(!navigator.onLine){
-    if(cached){
-      applyBoardData(cached.data);lastRemoteSnapshot=cached.base?cloneBoardData(cached.base):null;offlineDirty=!!cached.dirty;offlineCacheAvailable=true;
-      knownUpdateIds=new Set(updates.map(u=>u.id));notificationsInitialized=true;
-      toast('Offline mode — showing this device’s saved board.');
-    }else{
-      applyBoardData(emptyBoardData());lastRemoteSnapshot=null;offlineDirty=false;offlineCacheAvailable=false;
-      toast('No saved board on this device yet. Connect once to load the shared board.');
+  if(!initialLoadDone){showLoader(true);document.getElementById('loaderMsg').textContent='Loading board...';}
+  try{
+    if(!navigator.onLine){
+      if(cached){
+        applyBoardData(cached.data);lastRemoteSnapshot=cached.base?cloneBoardData(cached.base):null;offlineDirty=!!cached.dirty;offlineCacheAvailable=true;
+        knownUpdateIds=new Set(updates.map(u=>u.id));notificationsInitialized=true;
+        showSyncBanner('Offline — showing this device’s saved board',`Last successful sync: ${lastSyncLabel()}. New posts will appear automatically when you reconnect.`);
+      }else{
+        applyBoardData(emptyBoardData());lastRemoteSnapshot=null;offlineDirty=false;offlineCacheAvailable=false;
+        showSyncBanner('Offline — no saved copy on this device','Connect to the internet once to load the shared board.');
+      }
+      renderLoadedBoard();initialLoadDone=true;return false;
     }
-    renderLoadedBoard();return;
-  }
 
-  // First-run setup still requires internet; an already-created board is cached below.
-  if(DATA_BIN==='SETUP_REQUIRED'){
+    // First-run setup still requires internet; an already-created board is cached below.
+    if(DATA_BIN==='SETUP_REQUIRED'){
+      try{
+        document.getElementById('loaderMsg').textContent='Creating shared database…';
+        const r=await fetchWithTimeout(`${API}/b`,{method:'POST',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY,'X-Bin-Name':'FinalCheckBoard','X-Bin-Private':'false'},body:JSON.stringify(emptyBoardData())});
+        if(!r.ok)throw new Error(`Database setup failed (${r.status})`);
+        const d=await r.json();
+        DATA_BIN=d.metadata.id;
+        document.getElementById('syncTestLink').href=`${API}/b/${DATA_BIN}/latest`;
+        lastRemoteSnapshot=emptyBoardData();applyBoardData(lastRemoteSnapshot);offlineDirty=false;writeOfflineBoard(false);
+        document.getElementById('loaderMsg').textContent='Generating your file…';
+        const htmlRes=await fetch(window.location.href);let htmlText=await htmlRes.text();
+        htmlText=htmlText.replace("let   DATA_BIN = 'SETUP_REQUIRED';",`let   DATA_BIN = '${DATA_BIN}';`);
+        const blob=new Blob([htmlText],{type:'text/html'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='updates-board-v2.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+        showLoader(false);initialLoadDone=true;document.getElementById('setupOverlay').style.display='flex';return true;
+      }catch(e){
+        console.error(e);
+        lastLoadError={at:Date.now(),message:String(e&&e.message||e)};
+        if(cached){applyBoardData(cached.data);lastRemoteSnapshot=cached.base?cloneBoardData(cached.base):null;offlineDirty=!!cached.dirty;offlineCacheAvailable=true;}
+        else{applyBoardData(emptyBoardData());lastRemoteSnapshot=null;offlineDirty=false;}
+        showLoadFailureBanner(!!cached,lastLoadError);
+        renderLoadedBoard();initialLoadDone=true;scheduleLoadRetry();return false;
+      }
+    }
+
     try{
-      document.getElementById('loaderMsg').textContent='Creating shared database…';
-      const r=await fetch(`${API}/b`,{method:'POST',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY,'X-Bin-Name':'FinalCheckBoard','X-Bin-Private':'false'},body:JSON.stringify(emptyBoardData())});
-      if(!r.ok)throw new Error(`Database setup failed (${r.status})`);
-      const d=await r.json();
-      DATA_BIN=d.metadata.id;
-      lastRemoteSnapshot=emptyBoardData();applyBoardData(lastRemoteSnapshot);offlineDirty=false;writeOfflineBoard(false);
-      document.getElementById('loaderMsg').textContent='Generating your file…';
-      const htmlRes=await fetch(window.location.href);let htmlText=await htmlRes.text();
-      htmlText=htmlText.replace("let   DATA_BIN = 'SETUP_REQUIRED';",`let   DATA_BIN = '${DATA_BIN}';`);
-      const blob=new Blob([htmlText],{type:'text/html'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='updates-board-v2.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
-      showLoader(false);document.getElementById('setupOverlay').style.display='flex';return;
+      const remote=await fetchRemoteBoard();
+      if(notificationsInitialized){
+        const newUpdates=remote.updates.filter(u=>!knownUpdateIds.has(u.id));
+        newUpdates.forEach(u=>notifyNewUpdate(u));
+      }
+      if(cached&&cached.dirty){
+        const merged=mergeBoardData(cached.base,cached.data,remote);
+        applyBoardData(merged);lastRemoteSnapshot=cloneBoardData(remote);offlineDirty=!boardsEqual(merged,remote);
+        writeOfflineBoard(offlineDirty);
+      }else{
+        applyBoardData(remote);lastRemoteSnapshot=cloneBoardData(remote);offlineDirty=false;
+        writeOfflineBoard(false);
+      }
+      knownUpdateIds=new Set(updates.map(u=>u.id));notificationsInitialized=true;
+      lastSyncAt=Date.now();lastLoadError=null;loadRetryDelay=10000;
+      hideSyncBanner();
     }catch(e){
       console.error(e);
-      if(cached){applyBoardData(cached.data);lastRemoteSnapshot=cached.base?cloneBoardData(cached.base):null;offlineDirty=!!cached.dirty;offlineCacheAvailable=true;toast('⚠ Setup unavailable — showing the saved board.');}
-      else{applyBoardData(emptyBoardData());lastRemoteSnapshot=null;offlineDirty=false;toast('⚠ First-time setup needs an internet connection.');}
-      renderLoadedBoard();return;
+      lastLoadError={at:Date.now(),message:String(e&&e.message||e)};
+      if(cached){
+        applyBoardData(cached.data);lastRemoteSnapshot=cached.base?cloneBoardData(cached.base):null;offlineDirty=!!cached.dirty;offlineCacheAvailable=true;
+        knownUpdateIds=new Set(updates.map(u=>u.id));notificationsInitialized=true;
+      }else{
+        applyBoardData(emptyBoardData());lastRemoteSnapshot=null;offlineDirty=false;offlineCacheAvailable=false;
+      }
+      showLoadFailureBanner(!!cached,lastLoadError);
     }
-  }
-
-  try{
-    const remote=await fetchRemoteBoard();
-    if(notificationsInitialized){
-      const newUpdates=remote.updates.filter(u=>!knownUpdateIds.has(u.id));
-      newUpdates.forEach(u=>notifyNewUpdate(u));
-    }
-    if(cached&&cached.dirty){
-      const merged=mergeBoardData(cached.base,cached.data,remote);
-      applyBoardData(merged);lastRemoteSnapshot=cloneBoardData(remote);offlineDirty=!boardsEqual(merged,remote);
-      writeOfflineBoard(offlineDirty);
-    }else{
-      applyBoardData(remote);lastRemoteSnapshot=cloneBoardData(remote);offlineDirty=false;
-      writeOfflineBoard(false);
-    }
-    knownUpdateIds=new Set(updates.map(u=>u.id));notificationsInitialized=true;
-  }catch(e){
-    console.error(e);
-    if(cached){
-      applyBoardData(cached.data);lastRemoteSnapshot=cached.base?cloneBoardData(cached.base):null;offlineDirty=!!cached.dirty;offlineCacheAvailable=true;
-      knownUpdateIds=new Set(updates.map(u=>u.id));notificationsInitialized=true;
-      toast('⚠ Shared board unavailable — using this device’s saved copy.');
-    }else{
-      applyBoardData(emptyBoardData());lastRemoteSnapshot=null;offlineDirty=false;offlineCacheAvailable=false;
-      toast('⚠ Could not load the shared board. Connect to the internet, then refresh.');
-    }
-  }
-  renderLoadedBoard();
-  if(offlineDirty&&navigator.onLine)setTimeout(()=>saveData(),350);
+    renderLoadedBoard();
+    if(offlineDirty&&navigator.onLine)setTimeout(()=>saveData(),350);
+    else if(lastLoadError)scheduleLoadRetry();
+    initialLoadDone=true;
+    return !lastLoadError;
+  }finally{loadInFlight=false;}
 }
 async function uploadLocalImages(){
   const uploaded=new Map();
@@ -1119,17 +1219,20 @@ async function saveData(){
       applyBoardData(merged);
       const payload=JSON.stringify(merged);
       if(payload.length>98000){const err=new Error('Board is full. Use fewer or smaller screenshots.');err.code='BOARD_FULL';throw err;}
-      const res=await fetch(`${API}/b/${DATA_BIN}`,{method:'PUT',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY},body:payload});
+      const res=await fetchWithTimeout(`${API}/b/${DATA_BIN}`,{method:'PUT',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY},body:payload},SAVE_TIMEOUT_MS);
       if(!res.ok){const detail=await res.text().catch(()=> '');const err=new Error(`Shared save rejected (${res.status}) ${detail}`);err.code='REMOTE_SAVE';throw err;}
       lastRemoteSnapshot=cloneBoardData(merged);offlineDirty=false;writeOfflineBoard(false);
       knownUpdateIds=new Set(updates.map(u=>u.id));
+      lastSyncAt=Date.now();lastLoadError=null;loadRetryDelay=10000;
+      hideSyncBanner();
       refreshBoardFromData();
       cacheBoardImagesOffline();
     }while(saveQueued);
   }catch(e){
     console.error(e);offlineDirty=true;writeOfflineBoard(true);
+    lastLoadError={at:Date.now(),message:String(e&&e.message||e)};
     if(e.code==='BOARD_FULL')toast('⚠ Board is full. The local copy is kept; remove or shrink screenshots before syncing.');
-    else toast('Saved on this device. Shared sync will retry when the connection is back.');
+    showSaveFailureBanner(e);
     scheduleOfflineSyncRetry();
   }finally{
     isSaving=false;showSaving(false);refreshSyncBadge();
@@ -1185,20 +1288,47 @@ function toggleTheme(){
   applyTheme(document.documentElement.hasAttribute('data-light')?'dark':'light',true);
 }
 
+async function refreshAppShellIfOutdated(){
+  try{
+    if(window.localStorage.getItem(VERSION_STORAGE_KEY)===BOARD_VERSION)return;
+    window.localStorage.setItem(VERSION_STORAGE_KEY,BOARD_VERSION);
+    if(window.caches){
+      const keys=await caches.keys();
+      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v3').map(k=>caches.delete(k)));
+    }
+    if('serviceWorker' in navigator){
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(reg)await reg.update();
+    }
+  }catch(e){console.warn('Shell cache refresh failed',e);}
+}
+function startAutoPoll(){
+  clearInterval(pollTimer);
+  pollTimer=setInterval(()=>{
+    if(document.hidden||!navigator.onLine||isSaving||saveQueued||offlineDirty||loadInFlight)return;
+    loadData({silent:true});
+  },30000);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&navigator.onLine&&!offlineDirty&&!isSaving)loadData({silent:true});
+  });
+}
 function init(){
   initTheme();
   if('Notification' in window){ notificationsReady=Notification.permission==='granted'; updateNotificationButton(); }
-  registerOfflineAppShell();
+  refreshAppShellIfOutdated().finally(()=>registerOfflineAppShell());
   window.addEventListener('offline',()=>{
     refreshSyncBadge();
     toast('Offline mode — changes stay on this device until you reconnect.');
+    loadData({silent:true});
   });
   window.addEventListener('online',()=>{
     refreshSyncBadge();
+    loadRetryDelay=10000;
     if(offlineDirty){toast('Connection restored — syncing saved changes…');saveData();}
-    else loadData();
+    else loadData({silent:true});
   });
   loadData();
+  startAutoPoll();
   setupDrop('dropZone','fileIn','imgPrev',pendImgs);
 }
 
@@ -1590,9 +1720,36 @@ function notifyNewUpdate(u){
   });
   n.onclick=()=>{window.focus();n.close();};
 }
-function doRefresh(){
+async function doRefresh(){
   if(isSaving || pendingImageReads){toast('Please wait for the current save or image upload to finish.');return;}
-  loadData();toast('Refreshed');
+  const ok=await loadData({manual:true});
+  toast(ok?'Board is up to date':(lastLoadError?lastLoadError.message:'Could not load the shared board'));
+}
+async function retrySync(){
+  if(isSaving){toast('Please wait for the current save to finish.');return;}
+  if(offlineDirty){toast('Retrying shared sync…');await saveData();return;}
+  toast('Retrying shared board…');
+  const ok=await loadData({manual:true});
+  if(ok)toast('Shared board loaded ✓');
+}
+function copyDiagnostics(){
+  const text=[
+    'Sales Admins — Live Board diagnostics',
+    `Time: ${new Date().toISOString()}`,
+    `Page URL: ${location.href}`,
+    `Board version: ${BOARD_VERSION}`,
+    `Bin ID: ${DATA_BIN}`,
+    `Read URL: ${API}/b/${DATA_BIN}/latest`,
+    `Online: ${navigator.onLine}`,
+    `Last successful sync: ${lastSyncAt?new Date(lastSyncAt).toISOString():'never'}`,
+    `Last error: ${lastLoadError?JSON.stringify({at:new Date(lastLoadError.at).toISOString(),message:lastLoadError.message}):'none'}`,
+    `Loaded updates: ${updates.length}, links: ${links.length}`,
+    `Unsynced local changes: ${offlineDirty}`,
+    `Cache: ${readOfflineBoard()?new Date(readOfflineBoard().savedAt).toISOString():'none'}`
+  ].join('\n');
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(()=>toast('Diagnostics copied — paste to your admin')).catch(()=>prompt('Copy diagnostics:',text));
+  }else prompt('Copy diagnostics:',text);
 }
 // Manual sync only; use the Refresh button to load the latest shared updates.
 function userIsEditing(){
