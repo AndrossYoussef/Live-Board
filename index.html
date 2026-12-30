@@ -981,7 +981,7 @@ body{background:var(--lb-bg)!important;color:var(--lb-text)!important;font-famil
   <div id="syncBannerActions">
     <button class="sb-primary" onclick="retrySync()">Retry now</button>
     <button onclick="copyDiagnostics()">Copy diagnostics</button>
-    <a id="syncTestLink" href="https://api.jsonbin.io/v3/b/6ac50213ffd5d1605352f484/latest" target="_blank" rel="noopener">Test connection</a>
+    <a id="syncTestLink" href="#" onclick="testBoardConnection();return false;">Test connection</a>
     <button class="sb-close" onclick="hideSyncBanner()" aria-label="Dismiss">×</button>
   </div>
 </div>
@@ -1285,7 +1285,7 @@ const CLOUDINARY_CLOUD = 'ju7ccjac';
 const CLOUDINARY_PRESET = 'final_check_screenshots';
 // DATA_BIN is set below — DO NOT EDIT MANUALLY
 let   DATA_BIN = '6ac50213ffd5d1605352f484';
-const BOARD_VERSION = 'v5-admins-hub-2026-12-30-supabase-items-new-member-guide';
+const BOARD_VERSION = 'v5-admins-hub-2026-12-30-supabase-board';
 const VERSION_STORAGE_KEY = 'sales-admins-board-version';
 
 // ── STATE ──
@@ -1610,7 +1610,7 @@ async function saveData(){
       applyBoardData(merged);
       const payload=JSON.stringify(merged);
       if(payload.length>98000){const err=new Error('Board is full. Use fewer or smaller screenshots.');err.code='BOARD_FULL';throw err;}
-      const res=await fetchWithTimeout(`${API}/b/${DATA_BIN}`,{method:'PUT',headers:window.__JB_AUTH_HEADERS(),body:payload},SAVE_TIMEOUT_MS);
+      const res=await window.__BOARD_SAVE(payload);
       if(!res.ok){const detail=await res.text().catch(()=> '');const err=new Error(`Shared save rejected (${res.status}) ${detail}`);err.code='REMOTE_SAVE';throw err;}
       lastRemoteSnapshot=cloneBoardData(merged);offlineDirty=false;writeOfflineBoard(false);
       knownUpdateIds=new Set(updates.map(u=>u.id));
@@ -1685,7 +1685,7 @@ async function refreshAppShellIfOutdated(){
     window.localStorage.setItem(VERSION_STORAGE_KEY,BOARD_VERSION);
     if(window.caches){
       const keys=await caches.keys();
-      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-supabase-items-new-member-guide').map(k=>caches.delete(k)));
+      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-supabase-board').map(k=>caches.delete(k)));
     }
     if('serviceWorker' in navigator){
       const reg=await navigator.serviceWorker.getRegistration();
@@ -3037,7 +3037,90 @@ function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t
     originalShowLoadFailureBanner(cached, err);
     if (!cached) {
       const detail = document.getElementById('syncBannerDetail');
-      if (detail) detail.textContent += ' New member? Try Incognito, disable VPN/ad blocker, allow api.jsonbin.io, then Retry now. / عضو جديد؟ جرّب Incognito، أوقف VPN ومثبت الإعلانات، واسمح لـ api.jsonbin.io ثم اضغط Retry now.';
+      if (detail) detail.textContent += ' New member? Try Incognito, disable VPN/ad blocker, allow the Supabase board host, then Retry now. / عضو جديد؟ جرّب Incognito، أوقف VPN ومثبت الإعلانات، واسمح لمضيف Supabase الخاص بالبورد ثم اضغط Retry now.';
+    }
+  };
+})();
+
+/*
+ * Supabase board backend for Admins Hub.
+ * Injected after functional_fixes.js and before init(). The builder replaces
+ * the two placeholders with JSON-encoded public client configuration only.
+ */
+(() => {
+  'use strict';
+
+  const boardConfig = {
+    url: "https://agiwajebuljevwxrmylv.supabase.co",
+    key: "sb_publishable_x6x4PqFzU6LWMCTLz9t7OQ_OOeL2qWE"
+  };
+  if (!boardConfig.url || !boardConfig.key) return;
+
+  const baseUrl = boardConfig.url.replace(/\/+$/, '');
+  const boardUrl = suffix => `${baseUrl}/rest/v1/board_state${suffix || ''}`;
+  const boardHeaders = (includeContentType = false, prefer = '') => {
+    const headers = { apikey: boardConfig.key };
+    if (includeContentType) headers['Content-Type'] = 'application/json';
+    if (prefer) headers.Prefer = prefer;
+    return headers;
+  };
+  const responseDetail = async response => {
+    try { return (await response.text()).slice(0, 180); }
+    catch (_) { return ''; }
+  };
+
+  // Read the single team row. normalizeBoardData retains board extras such as
+  // itemDescriptions while applying the existing validation and defaults.
+  fetchRemoteBoard = async function() {
+    const response = await fetchWithTimeout(
+      boardUrl('?id=eq.team&select=record,updated_at&limit=1'),
+      { cache: 'no-store', headers: boardHeaders(false) }
+    );
+    if (!response.ok) {
+      const detail = await responseDetail(response);
+      throw new Error(`Supabase board request failed (${response.status}${detail ? ' — ' + detail : ''})`);
+    }
+    let rows;
+    try { rows = await response.json(); }
+    catch (_) { throw new Error('Supabase board returned invalid JSON'); }
+    if (!Array.isArray(rows) || rows.length !== 1 || !rows[0] || !rows[0].record || typeof rows[0].record !== 'object') {
+      throw new Error('Supabase board returned no team record');
+    }
+    return normalizeBoardData(rows[0].record);
+  };
+
+  // The original saveData flow still performs offline merge, image upload,
+  // validation and cache handling. Only its remote write is replaced here.
+  window.__BOARD_SAVE = async function(payload) {
+    let record;
+    try { record = JSON.parse(payload); }
+    catch (_) { throw new Error('Invalid board payload'); }
+    const response = await fetchWithTimeout(boardUrl(''), {
+      method: 'POST',
+      headers: boardHeaders(true, 'resolution=merge-duplicates,return=minimal'),
+      body: JSON.stringify([{
+        id: 'team',
+        record,
+        updated_at: new Date().toISOString()
+      }])
+    }, typeof SAVE_TIMEOUT_MS === 'number' ? SAVE_TIMEOUT_MS : 20000);
+    if (!response.ok) {
+      const detail = await responseDetail(response);
+      const error = new Error(`Supabase board save rejected (${response.status}${detail ? ' ' + detail : ''})`);
+      error.code = 'REMOTE_SAVE';
+      throw error;
+    }
+    return response;
+  };
+
+  // Keep the existing Test connection control useful without putting the
+  // publishable key in a URL or opening a raw backend response.
+  window.testBoardConnection = async function() {
+    try {
+      const board = await fetchRemoteBoard();
+      toast(`Supabase connected — ${board.updates.length} updates`);
+    } catch (error) {
+      toast(`Supabase connection failed: ${error && error.message ? error.message : error}`);
     }
   };
 })();
