@@ -1285,7 +1285,7 @@ const CLOUDINARY_CLOUD = 'ju7ccjac';
 const CLOUDINARY_PRESET = 'final_check_screenshots';
 // DATA_BIN is set below — DO NOT EDIT MANUALLY
 let   DATA_BIN = '6ac50213ffd5d1605352f484';
-const BOARD_VERSION = 'v5-admins-hub-2026-12-30-supabase-items-bread-fix';
+const BOARD_VERSION = 'v5-admins-hub-2026-12-30-supabase-items-new-member-guide';
 const VERSION_STORAGE_KEY = 'sales-admins-board-version';
 
 // ── STATE ──
@@ -1685,7 +1685,7 @@ async function refreshAppShellIfOutdated(){
     window.localStorage.setItem(VERSION_STORAGE_KEY,BOARD_VERSION);
     if(window.caches){
       const keys=await caches.keys();
-      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-supabase-items-bread-fix').map(k=>caches.delete(k)));
+      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-supabase-items-new-member-guide').map(k=>caches.delete(k)));
     }
     if('serviceWorker' in navigator){
       const reg=await navigator.serviceWorker.getRegistration();
@@ -3028,6 +3028,17 @@ function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t
   notifyNewUpdate = function(update) {
     try { originalNotifyNewUpdate(update); }
     catch (error) { console.warn('Notification could not be displayed; board update will still load.', error); }
+  };
+
+  // Keep the original failure wording for diagnostics, and add a concise
+  // new-member checklist when there is no offline copy to show.
+  const originalShowLoadFailureBanner = showLoadFailureBanner;
+  showLoadFailureBanner = function(cached, err) {
+    originalShowLoadFailureBanner(cached, err);
+    if (!cached) {
+      const detail = document.getElementById('syncBannerDetail');
+      if (detail) detail.textContent += ' New member? Try Incognito, disable VPN/ad blocker, allow api.jsonbin.io, then Retry now. / عضو جديد؟ جرّب Incognito، أوقف VPN ومثبت الإعلانات، واسمح لـ api.jsonbin.io ثم اضغط Retry now.';
+    }
   };
 })();
 
