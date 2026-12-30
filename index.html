@@ -1205,8 +1205,8 @@ body{background:var(--lb-bg)!important;color:var(--lb-text)!important;font-famil
       <button class="ah-v-mode" data-backend="supabase" onclick="AH.setBackend('supabase')">Supabase (recommended)</button>
     </div>
     <div class="ah-v-fields" id="vSbFields">
-      <input id="vSbUrl" placeholder="Supabase Project URL (https://xxx.supabase.co)">
-      <input id="vSbKey" type="password" placeholder="Supabase anon public key">
+      <input id="vSbUrl" value="https://agiwajebuljevwxrmylv.supabase.co" placeholder="Supabase Project URL">
+      <input id="vSbKey" type="password" value="sb_publishable_x6x4PqFzU6LWMCTLz9t7OQ_OOeL2qWE" placeholder="Supabase publishable key">
       <button class="ah-btn" onclick="AH.loadDictionary()">Connect</button>
     </div>
     <div class="ah-status" id="vStatus"></div>
@@ -1285,7 +1285,7 @@ const CLOUDINARY_CLOUD = 'ju7ccjac';
 const CLOUDINARY_PRESET = 'final_check_screenshots';
 // DATA_BIN is set below — DO NOT EDIT MANUALLY
 let   DATA_BIN = '6ac50213ffd5d1605352f484';
-const BOARD_VERSION = 'v5-admins-hub-2026-12-30-authfix';
+const BOARD_VERSION = 'v5-admins-hub-2026-12-30-supabase-items';
 const VERSION_STORAGE_KEY = 'sales-admins-board-version';
 
 // ── STATE ──
@@ -1685,7 +1685,7 @@ async function refreshAppShellIfOutdated(){
     window.localStorage.setItem(VERSION_STORAGE_KEY,BOARD_VERSION);
     if(window.caches){
       const keys=await caches.keys();
-      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-authfix').map(k=>caches.delete(k)));
+      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-supabase-items').map(k=>caches.delete(k)));
     }
     if('serviceWorker' in navigator){
       const reg=await navigator.serviceWorker.getRegistration();
@@ -4088,8 +4088,11 @@ document.getElementById('vDictSearch').addEventListener('input',renderDictList);
 document.getElementById('vSbUrl').addEventListener('change',saveSbConfig);
 document.getElementById('vSbKey').addEventListener('change',saveSbConfig);
 try{
-  document.getElementById('vSbUrl').value=localStorage.getItem('vSbUrl')||'';
-  document.getElementById('vSbKey').value=localStorage.getItem('vSbKey')||'';
+  const savedSbUrl=localStorage.getItem('vSbUrl');
+  const savedSbKey=localStorage.getItem('vSbKey');
+  // Preserve preconfigured public values when no browser-local override exists.
+  if(savedSbUrl!==null)document.getElementById('vSbUrl').value=savedSbUrl;
+  if(savedSbKey!==null)document.getElementById('vSbKey').value=savedSbKey;
   const m=localStorage.getItem('vGenBackend')||'demo';setBackend(m);
 }catch(_){setBackend('demo');}
 
