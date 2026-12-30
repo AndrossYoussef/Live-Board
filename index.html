@@ -1285,7 +1285,7 @@ const CLOUDINARY_CLOUD = 'ju7ccjac';
 const CLOUDINARY_PRESET = 'final_check_screenshots';
 // DATA_BIN is set below — DO NOT EDIT MANUALLY
 let   DATA_BIN = '6ac50213ffd5d1605352f484';
-const BOARD_VERSION = 'v5-admins-hub-2026-12-30-supabase-items';
+const BOARD_VERSION = 'v5-admins-hub-2026-12-30-supabase-items-bread-fix';
 const VERSION_STORAGE_KEY = 'sales-admins-board-version';
 
 // ── STATE ──
@@ -1685,7 +1685,7 @@ async function refreshAppShellIfOutdated(){
     window.localStorage.setItem(VERSION_STORAGE_KEY,BOARD_VERSION);
     if(window.caches){
       const keys=await caches.keys();
-      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-supabase-items').map(k=>caches.delete(k)));
+      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-supabase-items-bread-fix').map(k=>caches.delete(k)));
     }
     if('serviceWorker' in navigator){
       const reg=await navigator.serviceWorker.getRegistration();
@@ -3153,6 +3153,7 @@ init();
 // Standard, everyday ingredients only — English + العربية
 const GEN_ING = {
   // Breads, bases & starches
+  bread:['Bread (any type)','خبز (أي نوع)'],
   burgerBun:['Burger bun','خبز برجر'], brioche:['Brioche bun','خبز بريوش'], pita:['Pita bread','خبز عربي'],
   tortilla:['Tortilla wrap','خبز تورتيلا'], baguette:['Baguette','خبز باجيت'], toast:['Toast bread','خبز توست'],
   subRoll:['Sub roll','خبز ساب'], ciabatta:['Ciabatta bread','خبز تشياتا'], croissant:['Croissant','كرواسون'],
@@ -3258,15 +3259,15 @@ const GEN_RECIPES = {
   'cheeseburger':['burgerBun','beefPatty','cheddar','pickles','onion','ketchup','mustard','saltPepper'],
   'double cheeseburger':['burgerBun','beefPatty','cheddar','pickles','onion','ketchup','mustard','saltPepper'],
   'veggie burger':['burgerBun','mushroom','lettuce','tomato','onion','mayo','ketchup','saltPepper'],
-  'chicken sandwich':['toast','grilledChicken','lettuce','tomato','onion','mayo','saltPepper'],
-  'tuna sandwich':['toast','tuna','lettuce','tomato','onion','mayo','saltPepper'],
-  'egg sandwich':['toast','boiledEgg','mayo','saltPepper'],
-  'grilled cheese sandwich':['toast','cheddar','butter','saltPepper'],
+  'chicken sandwich':['bread','grilledChicken','lettuce','tomato','onion','mayo','saltPepper'],
+  'tuna sandwich':['bread','tuna','lettuce','tomato','onion','mayo','saltPepper'],
+  'egg sandwich':['bread','boiledEgg','mayo','saltPepper'],
+  'grilled cheese sandwich':['bread','cheddar','butter','saltPepper'],
   'falafel sandwich':['pita','falafel','tahini','lettuce','tomato','pickles','saltPepper'],
   'halloumi sandwich':['pita','halloumi','lettuce','tomato','mint','oliveOil','saltPepper'],
-  'turkey sandwich':['toast','turkey','cheddar','lettuce','tomato','mayo','saltPepper'],
-  'ham sandwich':['toast','ham','cheddar','lettuce','tomato','mayo','mustard','saltPepper'],
-  'club sandwich':['toast','grilledChicken','bacon','lettuce','tomato','boiledEgg','mayo','saltPepper'],
+  'turkey sandwich':['bread','turkey','cheddar','lettuce','tomato','mayo','saltPepper'],
+  'ham sandwich':['bread','ham','cheddar','lettuce','tomato','mayo','mustard','saltPepper'],
+  'club sandwich':['bread','grilledChicken','bacon','lettuce','tomato','boiledEgg','mayo','saltPepper'],
   'sub sandwich':['subRoll','turkey','ham','cheddar','lettuce','tomato','onion','mayo','saltPepper'],
   'hot dog':['burgerBun','beefSausage','ketchup','mustard','onion','saltPepper'],
   'chicken shawarma':['pita','chickenShawarma','garlicSauce','pickles','tomato','onion','saltPepper'],
@@ -3621,8 +3622,8 @@ function generateItemDescription(raw){
   } else if(cat==='sushi'){
     list=['sushiRice','seaweed',pickProtein()||'salmon','cucumber','soySauce'];
   } else if(cat==='sandwich'){
-    const bread=bases[0]||'toast';
-    if(genHas(n,/(grilled cheese|جبن مشوي)/))list=['toast','cheddar','butter','saltPepper'];
+    const bread=bases[0]||'bread';
+    if(genHas(n,/(grilled cheese|جبن مشوي)/))list=[bread,'cheddar','butter','saltPepper'];
     else if(prots.includes('egg')&&prots.length===1)list=[bread,'boiledEgg','mayo','saltPepper'];
     else{
       list=[bread,pickProtein()||'grilledChicken'];
