@@ -1,5 +1,5 @@
 /* Offline shell and image cache for the Live Board GitHub Pages site. */
-const SHELL_CACHE = 'live-board-shell-v5-admins-functional';
+const SHELL_CACHE = 'live-board-shell-v5-admins-authfix';
 const IMAGE_CACHE = 'live-board-images-v1';
 const APP_URL = self.registration.scope;
 

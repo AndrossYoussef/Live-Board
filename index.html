@@ -1279,12 +1279,13 @@ Object.keys(GIFS).forEach(function(k){
 
 // ── Firebase config (free shared backend) ──
 const API_KEY = '';
+  const ACCESS_KEY = '';
 const API     = 'https://api.jsonbin.io/v3';
 const CLOUDINARY_CLOUD = 'ju7ccjac';
 const CLOUDINARY_PRESET = 'final_check_screenshots';
 // DATA_BIN is set below — DO NOT EDIT MANUALLY
 let   DATA_BIN = '6ac50213ffd5d1605352f484';
-const BOARD_VERSION = 'v5-admins-hub-2026-12-30-functional';
+const BOARD_VERSION = 'v5-admins-hub-2026-12-30-authfix';
 const VERSION_STORAGE_KEY = 'sales-admins-board-version';
 
 // ── STATE ──
@@ -1462,7 +1463,7 @@ async function fetchWithTimeout(url,opts={},ms=LOAD_TIMEOUT_MS){
 }
 async function fetchRemoteBoard(){
   const url=`${API}/b/${DATA_BIN}/latest`;
-  const res=await fetchWithTimeout(url,{cache:'no-store'});
+  const res=await fetchWithTimeout(url,{cache:'no-store',headers:window.__JB_AUTH_HEADERS(false)});
   if(!res.ok){
     let detail='';try{detail=(await res.text()).slice(0,180);}catch(_){}
     throw new Error(`Shared board request failed (${res.status}${detail?' — '+detail:''})`);
@@ -1523,7 +1524,7 @@ async function loadData(opts){ opts=opts||{};
     if(DATA_BIN==='SETUP_REQUIRED'){
       try{
         document.getElementById('loaderMsg').textContent='Creating shared database…';
-        const r=await fetchWithTimeout(`${API}/b`,{method:'POST',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY,'X-Bin-Name':'FinalCheckBoard','X-Bin-Private':'false'},body:JSON.stringify(emptyBoardData())});
+        const r=await fetchWithTimeout(`${API}/b`,{method:'POST',headers:Object.assign(window.__JB_AUTH_HEADERS(),{'X-Bin-Name':'FinalCheckBoard','X-Bin-Private':'false'}),body:JSON.stringify(emptyBoardData())});
         if(!r.ok)throw new Error(`Database setup failed (${r.status})`);
         const d=await r.json();
         DATA_BIN=d.metadata.id;
@@ -1609,7 +1610,7 @@ async function saveData(){
       applyBoardData(merged);
       const payload=JSON.stringify(merged);
       if(payload.length>98000){const err=new Error('Board is full. Use fewer or smaller screenshots.');err.code='BOARD_FULL';throw err;}
-      const res=await fetchWithTimeout(`${API}/b/${DATA_BIN}`,{method:'PUT',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY},body:payload},SAVE_TIMEOUT_MS);
+      const res=await fetchWithTimeout(`${API}/b/${DATA_BIN}`,{method:'PUT',headers:window.__JB_AUTH_HEADERS(),body:payload},SAVE_TIMEOUT_MS);
       if(!res.ok){const detail=await res.text().catch(()=> '');const err=new Error(`Shared save rejected (${res.status}) ${detail}`);err.code='REMOTE_SAVE';throw err;}
       lastRemoteSnapshot=cloneBoardData(merged);offlineDirty=false;writeOfflineBoard(false);
       knownUpdateIds=new Set(updates.map(u=>u.id));
@@ -1684,7 +1685,7 @@ async function refreshAppShellIfOutdated(){
     window.localStorage.setItem(VERSION_STORAGE_KEY,BOARD_VERSION);
     if(window.caches){
       const keys=await caches.keys();
-      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-functional').map(k=>caches.delete(k)));
+      await Promise.all(keys.filter(k=>k.startsWith('live-board-shell-')&&k!=='live-board-shell-v5-admins-authfix').map(k=>caches.delete(k)));
     }
     if('serviceWorker' in navigator){
       const reg=await navigator.serviceWorker.getRegistration();
@@ -2620,6 +2621,20 @@ function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t
     catch (_) { return value; }
   };
   const arrayValue = value => Array.isArray(value) ? value : [];
+
+  // JSONBin public bins can be read and updated without credentials. Never send
+  // an empty authentication header: some API gateways treat it as invalid.
+  // Prefer a scoped access key when configured; retain master-key support for
+  // existing private installations, but never invent or expose a credential.
+  const jsonBinAuthHeaders = (includeContentType = true) => {
+    const headers = includeContentType ? {'Content-Type': 'application/json'} : {};
+    const accessKey = typeof ACCESS_KEY === 'string' ? ACCESS_KEY.trim() : '';
+    const masterKey = typeof API_KEY === 'string' ? API_KEY.trim() : '';
+    if (accessKey) headers['X-Access-Key'] = accessKey;
+    else if (masterKey) headers['X-Master-Key'] = masterKey;
+    return headers;
+  };
+  window.__JB_AUTH_HEADERS = jsonBinAuthHeaders;
 
   function safeLinkUrl(value) {
     const raw = String(value ?? '').trim();
@@ -3809,7 +3824,7 @@ async function loadDictionary(){
     if(backendMode==='demo'){
       teamDict=JSON.parse(localStorage.getItem(DICT_DEMO_KEY)||'{}');
     }else if(backendMode==='jsonbin'){
-      const r=await fetch(`${JSONBIN_API}/b/${JSONBIN_BIN}/latest`,{cache:'no-store'});
+      const r=await fetch(`${JSONBIN_API}/b/${JSONBIN_BIN}/latest`,{cache:'no-store',headers:window.__JB_AUTH_HEADERS ? window.__JB_AUTH_HEADERS(false) : {}});
       if(!r.ok)throw new Error('JSONBin '+r.status);
       const j=await r.json();
       teamDict=(j.record&&j.record.itemDescriptions)||{};
@@ -3835,12 +3850,12 @@ async function persistAll(){
   if(backendMode==='demo'){
     localStorage.setItem(DICT_DEMO_KEY,JSON.stringify(teamDict));
   }else if(backendMode==='jsonbin'){
-    const r=await fetch(`${JSONBIN_API}/b/${JSONBIN_BIN}/latest`,{cache:'no-store'});
+    const r=await fetch(`${JSONBIN_API}/b/${JSONBIN_BIN}/latest`,{cache:'no-store',headers:window.__JB_AUTH_HEADERS ? window.__JB_AUTH_HEADERS(false) : {}});
     if(!r.ok)throw new Error('JSONBin read '+r.status);
     const full=await r.json();const record=full.record||{};
     record.itemDescriptions=teamDict;
     const put=await fetch(`${JSONBIN_API}/b/${JSONBIN_BIN}`,{method:'PUT',
-      headers:{'Content-Type':'application/json','X-Master-Key':window.__JB_KEY||''},
+      headers:window.__JB_AUTH_HEADERS ? window.__JB_AUTH_HEADERS() : {'Content-Type':'application/json'},
       body:JSON.stringify(record)});
     if(!put.ok)throw new Error('JSONBin save '+put.status);
   }else{
